@@ -47,16 +47,6 @@ export interface AnnotationStroke {
   createdAt: number;
 }
 
-export type CollabLanguage = 'markdown' | 'typescript' | 'javascript' | 'plain';
-
-export interface CollabDocState {
-  content: string;
-  language: CollabLanguage;
-  updatedBy: string | null;
-  updatedAt: number;
-  lockedByHost: boolean;
-}
-
 export interface Room {
   meetId: string;
   hostToken: string;
@@ -65,7 +55,6 @@ export interface Room {
   waitingGuests: Map<string, WaitingGuest>;
   chatHistory: ChatMessage[];
   annotations: AnnotationStroke[];
-  collabDoc: CollabDocState;
 }
 
 export interface PublicRoomSummary {

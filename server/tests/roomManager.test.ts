@@ -90,7 +90,7 @@ describe('RoomManager', () => {
     assert.equal(msg.text, 'Welcome!');
   });
 
-  it('syncs screen annotations and enforces host lock on collaborative editor', () => {
+  it('syncs screen annotations with normalized coordinates', () => {
     const manager = new RoomManager();
     const room = manager.createRoom();
 
@@ -124,21 +124,8 @@ describe('RoomManager', () => {
       { x: 1, y: 0.75 },
     ]);
 
-    // Guest can edit collab doc initially
-    const guestEdit = manager.updateCollabDoc('guest-1', {
-      content: 'console.log("hello");',
-      language: 'typescript',
-    });
-    assert.equal(guestEdit.ok, true);
-
-    // Host locks collab doc -> guest cannot edit, host can
-    const locked = manager.setCollabDocLock('host-1', true);
-    assert.equal(locked.ok, true);
-
-    const blockedEdit = manager.updateCollabDoc('guest-1', { content: 'hack' });
-    assert.deepEqual(blockedEdit, { ok: false, reason: 'locked' });
-
-    const hostEdit = manager.updateCollabDoc('host-1', { content: 'final code' });
-    assert.equal(hostEdit.ok, true);
+    const clearedMeet = manager.clearAnnotations('host-1');
+    assert.equal(clearedMeet, room.meetId);
+    assert.equal(manager.getRoom(room.meetId)?.annotations.length, 0);
   });
 });

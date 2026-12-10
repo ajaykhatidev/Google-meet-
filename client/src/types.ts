@@ -76,13 +76,3 @@ export interface RemotePointer {
   y: number;
   active: boolean;
 }
-
-export type CollabLanguage = 'markdown' | 'typescript' | 'javascript' | 'plain';
-
-export interface CollabDocState {
-  content: string;
-  language: CollabLanguage;
-  updatedBy: string | null;
-  updatedAt: number;
-  lockedByHost: boolean;
-}

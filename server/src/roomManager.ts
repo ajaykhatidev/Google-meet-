@@ -2,8 +2,6 @@ import crypto from 'node:crypto';
 import type {
   AnnotationStroke,
   ChatMessage,
-  CollabDocState,
-  CollabLanguage,
   MediaState,
   NormalizedPoint,
   Participant,
@@ -15,18 +13,7 @@ import type {
 const MEET_ID_REGEX = /^[a-z0-9]{3,12}(-[a-z0-9]{2,12}){0,3}$/;
 const MAX_CHAT_HISTORY = 200;
 const MAX_ANNOTATIONS = 300;
-const MAX_COLLAB_CONTENT_LENGTH = 50000;
 const MAX_PARTICIPANTS_PER_ROOM = 10;
-
-function createDefaultCollabDoc(): CollabDocState {
-  return {
-    content: '# Shared Meeting Notes\n\nType or paste code/notes here — everyone in this room sees updates live.\n',
-    language: 'markdown',
-    updatedBy: null,
-    updatedAt: Date.now(),
-    lockedByHost: false,
-  };
-}
 
 export function normalizeMeetId(raw: string): string {
   return raw.trim().toLowerCase();
@@ -80,7 +67,6 @@ export class RoomManager {
       waitingGuests: new Map(),
       chatHistory: [],
       annotations: [],
-      collabDoc: createDefaultCollabDoc(),
     });
 
     return { meetId, hostToken };
@@ -137,7 +123,6 @@ export class RoomManager {
         waitingGuests: new Map(),
         chatHistory: [],
         annotations: [],
-        collabDoc: createDefaultCollabDoc(),
       };
       this.rooms.set(meetId, restored);
       return restored;
@@ -162,7 +147,6 @@ export class RoomManager {
         waitingGuests: WaitingGuest[];
         chatHistory: ChatMessage[];
         annotations: AnnotationStroke[];
-        collabDoc: CollabDocState;
       }
     | {
         status: 'waiting';
@@ -202,7 +186,6 @@ export class RoomManager {
         waitingGuests: Array.from(room.waitingGuests.values()),
         chatHistory: [...room.chatHistory],
         annotations: [...room.annotations],
-        collabDoc: { ...room.collabDoc },
       };
     }
 
@@ -238,7 +221,6 @@ export class RoomManager {
         waitingGuests: WaitingGuest[];
         chatHistory: ChatMessage[];
         annotations: AnnotationStroke[];
-        collabDoc: CollabDocState;
       } {
     const meetId = normalizeMeetId(rawMeetId);
     const room = this.rooms.get(meetId);
@@ -270,7 +252,6 @@ export class RoomManager {
       waitingGuests: Array.from(room.waitingGuests.values()),
       chatHistory: [...room.chatHistory],
       annotations: [...room.annotations],
-      collabDoc: { ...room.collabDoc },
     };
   }
 
@@ -376,61 +357,6 @@ export class RoomManager {
     if (!active) return undefined;
     active.room.annotations = [];
     return active.meetId;
-  }
-
-  updateCollabDoc(
-    socketId: string,
-    input: { content?: string; language?: CollabLanguage }
-  ): { ok: false; reason: 'not_found' | 'locked' } | { ok: true; meetId: string; collabDoc: CollabDocState } {
-    const active = this.getActiveMember(socketId);
-    if (!active) return { ok: false, reason: 'not_found' };
-
-    const { room, participant } = active;
-    if (room.collabDoc.lockedByHost && participant.role !== 'host') {
-      return { ok: false, reason: 'locked' };
-    }
-
-    if (typeof input.content === 'string') {
-      room.collabDoc.content = input.content.slice(0, MAX_COLLAB_CONTENT_LENGTH);
-    }
-    if (
-      input.language === 'markdown' ||
-      input.language === 'typescript' ||
-      input.language === 'javascript' ||
-      input.language === 'plain'
-    ) {
-      room.collabDoc.language = input.language;
-    }
-
-    room.collabDoc.updatedBy = participant.name;
-    room.collabDoc.updatedAt = Date.now();
-
-    return {
-      ok: true,
-      meetId: active.meetId,
-      collabDoc: { ...room.collabDoc },
-    };
-  }
-
-  setCollabDocLock(
-    socketId: string,
-    locked: boolean
-  ): { ok: false; reason: 'unauthorized' | 'not_found' } | { ok: true; meetId: string; collabDoc: CollabDocState } {
-    const active = this.getActiveMember(socketId);
-    if (!active) return { ok: false, reason: 'not_found' };
-    if (active.participant.role !== 'host') {
-      return { ok: false, reason: 'unauthorized' };
-    }
-
-    active.room.collabDoc.lockedByHost = Boolean(locked);
-    active.room.collabDoc.updatedBy = active.participant.name;
-    active.room.collabDoc.updatedAt = Date.now();
-
-    return {
-      ok: true,
-      meetId: active.meetId,
-      collabDoc: { ...active.room.collabDoc },
-    };
   }
 
   updateMediaState(
