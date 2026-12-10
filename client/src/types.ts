@@ -53,3 +53,36 @@ export interface RemoteStreams {
   cameraStream: MediaStream | null;
   screenStream: MediaStream | null;
 }
+
+export interface NormalizedPoint {
+  x: number;
+  y: number;
+}
+
+export interface AnnotationStroke {
+  id: string;
+  senderSocketId: string;
+  senderName: string;
+  tool: 'pen' | 'rect';
+  color: string;
+  points: NormalizedPoint[];
+  createdAt: number;
+}
+
+export interface RemotePointer {
+  socketId: string;
+  name: string;
+  x: number;
+  y: number;
+  active: boolean;
+}
+
+export type CollabLanguage = 'markdown' | 'typescript' | 'javascript' | 'plain';
+
+export interface CollabDocState {
+  content: string;
+  language: CollabLanguage;
+  updatedBy: string | null;
+  updatedAt: number;
+  lockedByHost: boolean;
+}

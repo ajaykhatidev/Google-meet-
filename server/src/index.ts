@@ -4,7 +4,7 @@ import cors from 'cors';
 import express from 'express';
 import { Server } from 'socket.io';
 import { RoomManager, normalizeMeetId } from './roomManager.js';
-import type { MediaState } from './types.js';
+import type { CollabLanguage, MediaState, NormalizedPoint } from './types.js';
 
 const PORT = Number(process.env.PORT ?? 4000);
 const RAW_CLIENT_ORIGIN = process.env.CLIENT_ORIGIN?.trim() ?? '';
@@ -172,6 +172,8 @@ io.on('connection', (socket) => {
           participants: result.participants,
           waitingGuests: result.waitingGuests,
           chatHistory: result.chatHistory,
+          annotations: result.annotations,
+          collabDoc: result.collabDoc,
         });
 
         socket.to(roomChannel(meetId)).emit('participant-joined', {
@@ -216,6 +218,8 @@ io.on('connection', (socket) => {
       participants: result.participants,
       waitingGuests: [],
       chatHistory: result.chatHistory,
+      annotations: result.annotations,
+      collabDoc: result.collabDoc,
     });
 
     guestSocket.to(roomChannel(meetId)).emit('participant-joined', {
@@ -310,6 +314,63 @@ io.on('connection', (socket) => {
     if (!message) return;
 
     io.to(roomChannel(message.meetId)).emit('chat-message', message);
+  });
+
+  socket.on(
+    'pointer-move',
+    (payload: { x: number; y: number; active: boolean }) => {
+      const ctx = roomManager.getPointerContext(socket.id);
+      if (!ctx) return;
+
+      socket.to(roomChannel(ctx.meetId)).emit('remote-pointer', {
+        socketId: socket.id,
+        name: ctx.senderName,
+        x: Math.max(0, Math.min(1, Number(payload?.x) || 0)),
+        y: Math.max(0, Math.min(1, Number(payload?.y) || 0)),
+        active: Boolean(payload?.active),
+      });
+    }
+  );
+
+  socket.on(
+    'annotation-add',
+    (payload: { tool: 'pen' | 'rect'; color: string; points: NormalizedPoint[] }) => {
+      if (!payload) return;
+      const added = roomManager.addAnnotation(socket.id, payload);
+      if (!added) return;
+
+      io.to(roomChannel(added.meetId)).emit('annotation-added', added.stroke);
+    }
+  );
+
+  socket.on('annotation-clear', () => {
+    const meetId = roomManager.clearAnnotations(socket.id);
+    if (!meetId) return;
+
+    io.to(roomChannel(meetId)).emit('annotations-cleared');
+  });
+
+  socket.on(
+    'collab-doc-update',
+    (payload: { content?: string; language?: CollabLanguage }) => {
+      if (!payload) return;
+      const result = roomManager.updateCollabDoc(socket.id, payload);
+      if (!result.ok) {
+        if (result.reason === 'locked') {
+          socket.emit('action-error', { reason: 'Editor is locked by host.' });
+        }
+        return;
+      }
+
+      socket.to(roomChannel(result.meetId)).emit('collab-doc-sync', result.collabDoc);
+    }
+  );
+
+  socket.on('collab-doc-lock', (payload: { locked: boolean }) => {
+    const result = roomManager.setCollabDocLock(socket.id, Boolean(payload?.locked));
+    if (!result.ok) return;
+
+    io.to(roomChannel(result.meetId)).emit('collab-doc-sync', result.collabDoc);
   });
 
   const handleLeaveOrDisconnect = () => {

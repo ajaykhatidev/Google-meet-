@@ -3,13 +3,26 @@ import { io, Socket } from 'socket.io-client';
 import { SERVER_URL, fetchIceServers } from '../lib/api';
 import { getHostToken } from '../lib/storage';
 import type {
+  AnnotationStroke,
   CallStatus,
   ChatMessage,
+  CollabDocState,
+  CollabLanguage,
   MediaState,
+  NormalizedPoint,
   Participant,
+  RemotePointer,
   RemoteStreams,
   WaitingGuest,
 } from '../types';
+
+const DEFAULT_COLLAB_DOC: CollabDocState = {
+  content: '',
+  language: 'markdown',
+  updatedBy: null,
+  updatedAt: 0,
+  lockedByHost: false,
+};
 
 interface PeerEntry {
   pc: RTCPeerConnection;
@@ -35,6 +48,9 @@ export function useWebRTC(meetId: string) {
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [waitingGuests, setWaitingGuests] = useState<WaitingGuest[]>([]);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [annotations, setAnnotations] = useState<AnnotationStroke[]>([]);
+  const [remotePointers, setRemotePointers] = useState<Record<string, RemotePointer>>({});
+  const [collabDoc, setCollabDoc] = useState<CollabDocState>(DEFAULT_COLLAB_DOC);
   const [remoteStreams, setRemoteStreams] = useState<Record<string, RemoteStreams>>({});
 
   const socketRef = useRef<Socket | null>(null);
@@ -388,6 +404,9 @@ export function useWebRTC(meetId: string) {
 
       setParticipants([]);
       setWaitingGuests([]);
+      setAnnotations([]);
+      setRemotePointers({});
+      setCollabDoc(DEFAULT_COLLAB_DOC);
       setSelf(null);
       selfIdRef.current = null;
 
@@ -440,6 +459,8 @@ export function useWebRTC(meetId: string) {
           participants: Participant[];
           waitingGuests: WaitingGuest[];
           chatHistory: ChatMessage[];
+          annotations?: AnnotationStroke[];
+          collabDoc?: CollabDocState;
         }) => {
           selfIdRef.current = payload.self.socketId;
           setSelf(payload.self);
@@ -447,6 +468,10 @@ export function useWebRTC(meetId: string) {
           participantsRef.current = payload.participants;
           setWaitingGuests(payload.waitingGuests ?? []);
           setChatMessages(payload.chatHistory ?? []);
+          setAnnotations(payload.annotations ?? []);
+          if (payload.collabDoc) {
+            setCollabDoc(payload.collabDoc);
+          }
           setStatus('in-call');
 
           // Connect to all existing remote participants
@@ -475,6 +500,11 @@ export function useWebRTC(meetId: string) {
           const next = prev.filter((p) => p.socketId !== socketId);
           participantsRef.current = next;
           return next;
+        });
+        setRemotePointers((prev) => {
+          const copy = { ...prev };
+          delete copy[socketId];
+          return copy;
         });
         closePeer(socketId);
       });
@@ -509,6 +539,25 @@ export function useWebRTC(meetId: string) {
 
       socket.on('chat-message', (msg: ChatMessage) => {
         setChatMessages((prev) => [...prev, msg]);
+      });
+
+      socket.on('remote-pointer', (ptr: RemotePointer) => {
+        setRemotePointers((prev) => ({
+          ...prev,
+          [ptr.socketId]: ptr,
+        }));
+      });
+
+      socket.on('annotation-added', (stroke: AnnotationStroke) => {
+        setAnnotations((prev) => [...prev, stroke]);
+      });
+
+      socket.on('annotations-cleared', () => {
+        setAnnotations([]);
+      });
+
+      socket.on('collab-doc-sync', (doc: CollabDocState) => {
+        setCollabDoc(doc);
       });
 
       socket.on('join-rejected', ({ reason }: { reason: string }) => {
@@ -617,6 +666,34 @@ export function useWebRTC(meetId: string) {
     socketRef.current?.emit('chat-message', { text: trimmed });
   }, []);
 
+  const sendPointerMove = useCallback((x: number, y: number, active: boolean) => {
+    socketRef.current?.emit('pointer-move', { x, y, active });
+  }, []);
+
+  const addAnnotation = useCallback(
+    (tool: 'pen' | 'rect', color: string, points: NormalizedPoint[]) => {
+      socketRef.current?.emit('annotation-add', { tool, color, points });
+    },
+    []
+  );
+
+  const clearAnnotations = useCallback(() => {
+    socketRef.current?.emit('annotation-clear');
+  }, []);
+
+  const updateCollabDoc = useCallback((content?: string, language?: CollabLanguage) => {
+    setCollabDoc((prev) => ({
+      ...prev,
+      content: content ?? prev.content,
+      language: language ?? prev.language,
+    }));
+    socketRef.current?.emit('collab-doc-update', { content, language });
+  }, []);
+
+  const toggleCollabDocLock = useCallback((locked: boolean) => {
+    socketRef.current?.emit('collab-doc-lock', { locked });
+  }, []);
+
   const leaveCall = useCallback(() => {
     cleanupCall('left', 'You left the meeting.');
   }, [cleanupCall]);
@@ -640,6 +717,9 @@ export function useWebRTC(meetId: string) {
     participants,
     waitingGuests,
     chatMessages,
+    annotations,
+    remotePointers,
+    collabDoc,
     remoteStreams,
     initLocalMedia,
     joinMeeting,
@@ -651,6 +731,11 @@ export function useWebRTC(meetId: string) {
     rejectGuest,
     kickParticipant,
     sendChatMessage,
+    sendPointerMove,
+    addAnnotation,
+    clearAnnotations,
+    updateCollabDoc,
+    toggleCollabDocLock,
     leaveCall,
   };
 }

@@ -87,7 +87,7 @@ export function VideoTile({
           type="button"
           onClick={onTogglePin}
           title={isPinned ? 'Unpin' : 'Pin to stage'}
-          className={`absolute right-2.5 top-2.5 rounded-lg p-1.5 backdrop-blur-md transition ${
+          className={`absolute right-2.5 top-2.5 z-30 rounded-lg p-1.5 backdrop-blur-md transition ${
             isPinned
               ? 'bg-indigo-500 text-white opacity-100'
               : 'bg-zinc-950/70 text-zinc-300 opacity-0 hover:bg-zinc-800 group-hover:opacity-100'

@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   Check,
+  Code2,
   Copy,
   Crown,
   Loader2,
@@ -19,6 +20,8 @@ import {
   VideoOff,
 } from 'lucide-react';
 import { AdmitBanner } from '../components/AdmitBanner';
+import { CollabEditor } from '../components/CollabEditor';
+import { ScreenAnnotationOverlay } from '../components/ScreenAnnotationOverlay';
 import { SidePanel } from '../components/SidePanel';
 import { VideoTile } from '../components/VideoTile';
 import { useWebRTC } from '../hooks/useWebRTC';
@@ -50,6 +53,7 @@ export function MeetPage() {
   const [panelTab, setPanelTab] = useState<'chat' | 'people'>('chat');
   const [unreadChat, setUnreadChat] = useState(0);
   const [pinnedKey, setPinnedKey] = useState<string | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
 
   const prevChatLenRef = useRef(0);
   const isHostBrowser = Boolean(meetId && getHostToken(meetId));
@@ -67,6 +71,9 @@ export function MeetPage() {
     participants,
     waitingGuests,
     chatMessages,
+    annotations,
+    remotePointers,
+    collabDoc,
     remoteStreams,
     initLocalMedia,
     joinMeeting,
@@ -77,6 +84,11 @@ export function MeetPage() {
     rejectGuest,
     kickParticipant,
     sendChatMessage,
+    sendPointerMove,
+    addAnnotation,
+    clearAnnotations,
+    updateCollabDoc,
+    toggleCollabDocLock,
     leaveCall,
   } = useWebRTC(meetId);
 
@@ -471,10 +483,45 @@ export function MeetPage() {
       {/* Main Stage + Side Panel */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <main className="flex min-w-0 flex-1 flex-col p-3 sm:p-4">
-          {stageTile ? (
+          {editorOpen ? (
+            <div className="flex h-full flex-col gap-3 lg:flex-row">
+              <div className="min-h-0 flex-1">
+                <CollabEditor
+                  doc={collabDoc}
+                  isHost={isHost}
+                  onUpdateDoc={updateCollabDoc}
+                  onToggleLock={toggleCollabDocLock}
+                  onClose={() => setEditorOpen(false)}
+                />
+              </div>
+              {tiles.length > 0 && (
+                <div className="flex shrink-0 gap-3 overflow-x-auto lg:w-64 lg:flex-col lg:overflow-y-auto lg:overflow-x-hidden">
+                  {tiles.map((tile) => (
+                    <div key={tile.key} className="w-48 shrink-0 lg:w-full">
+                      <VideoTile
+                        compact
+                        stream={tile.stream}
+                        name={tile.name}
+                        isLocal={tile.isLocal}
+                        isHost={tile.isHost}
+                        audioEnabled={tile.audioEnabled}
+                        videoEnabled={tile.videoEnabled}
+                        isScreen={tile.isScreen}
+                        isPinned={pinnedKey === tile.key}
+                        onTogglePin={() => {
+                          setEditorOpen(false);
+                          setPinnedKey(tile.key);
+                        }}
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : stageTile ? (
             <div className="flex h-full flex-col gap-3 lg:flex-row">
               {/* Primary stage (Screen share or Pinned) */}
-              <div className="min-h-0 flex-1">
+              <div className="relative min-h-0 flex-1">
                 <VideoTile
                   stream={stageTile.stream}
                   name={stageTile.name}
@@ -488,6 +535,15 @@ export function MeetPage() {
                     setPinnedKey((prev) => (prev === stageTile.key ? null : stageTile.key))
                   }
                 />
+                {stageTile.isScreen && (
+                  <ScreenAnnotationOverlay
+                    strokes={annotations}
+                    remotePointers={remotePointers}
+                    onMovePointer={sendPointerMove}
+                    onAddStroke={addAnnotation}
+                    onClearStrokes={clearAnnotations}
+                  />
+                )}
               </div>
 
               {/* Participant strip */}
@@ -606,6 +662,20 @@ export function MeetPage() {
                 <span className="hidden sm:inline">Share Screen</span>
               </>
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setEditorOpen((v) => !v)}
+            className={`flex h-12 items-center gap-2 rounded-2xl px-4 text-sm font-semibold transition ${
+              editorOpen
+                ? 'bg-indigo-600 text-white'
+                : 'bg-zinc-800 text-zinc-100 hover:bg-zinc-700'
+            }`}
+            title="Live Collaborative Editor"
+          >
+            <Code2 className="h-5 w-5" />
+            <span className="hidden sm:inline">Live Editor</span>
           </button>
 
           <button
