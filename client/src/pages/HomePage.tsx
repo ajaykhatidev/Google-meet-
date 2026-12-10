@@ -4,32 +4,30 @@ import {
   ArrowRight,
   Check,
   Copy,
-  Link2,
   Plus,
   Sparkles,
   Video,
 } from 'lucide-react';
-import { buildMeetUrl, createMeeting, extractMeetId } from '../lib/api';
+import { buildMeetUrl, createMeeting } from '../lib/api';
 import { saveHostToken } from '../lib/storage';
 
 export function HomePage() {
   const navigate = useNavigate();
-  const [joinInput, setJoinInput] = useState('');
-  const [joinError, setJoinError] = useState<string | null>(null);
+  const [createError, setCreateError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [createdMeetId, setCreatedMeetId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   const handleCreateMeeting = async () => {
     setCreating(true);
-    setJoinError(null);
+    setCreateError(null);
     try {
       const { meetId, hostToken } = await createMeeting();
       saveHostToken(meetId, hostToken);
       setCreatedMeetId(meetId);
       setCopied(false);
     } catch (err) {
-      setJoinError(err instanceof Error ? err.message : 'Unable to create meeting.');
+      setCreateError(err instanceof Error ? err.message : 'Unable to create meeting.');
     } finally {
       setCreating(false);
     }
@@ -40,16 +38,6 @@ export function HomePage() {
     await navigator.clipboard.writeText(buildMeetUrl(createdMeetId));
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
-  };
-
-  const handleJoinSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const id = extractMeetId(joinInput);
-    if (!id) {
-      setJoinError('Please enter a valid Meet ID or full meeting link.');
-      return;
-    }
-    navigate(`/meet/${id}`);
   };
 
   const generatedUrl = createdMeetId ? buildMeetUrl(createdMeetId) : '';
@@ -90,43 +78,20 @@ export function HomePage() {
           </p>
 
           {/* Primary Actions */}
-          <div className="mx-auto flex max-w-xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-center">
+          <div className="flex justify-center">
             <button
               type="button"
               onClick={handleCreateMeeting}
               disabled={creating}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition hover:bg-indigo-500 disabled:opacity-60"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition hover:bg-indigo-500 disabled:opacity-60"
             >
               <Plus className="h-4 w-4" />
               {creating ? 'Generating link...' : 'Create New Meeting'}
             </button>
-
-            <form onSubmit={handleJoinSubmit} className="flex flex-1 items-center gap-2 sm:max-w-md">
-              <div className="flex flex-1 items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/90 px-3.5 py-2.5 focus-within:border-indigo-500">
-                <Link2 className="h-4 w-4 shrink-0 text-zinc-500" />
-                <input
-                  type="text"
-                  value={joinInput}
-                  onChange={(e) => {
-                    setJoinInput(e.target.value);
-                    setJoinError(null);
-                  }}
-                  placeholder="Enter Meet ID or paste link"
-                  className="w-full bg-transparent text-sm text-white placeholder-zinc-500 outline-none"
-                />
-              </div>
-              <button
-                type="submit"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-zinc-200 transition hover:border-zinc-700 hover:bg-zinc-800"
-              >
-                Join
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </form>
           </div>
 
-          {joinError && (
-            <p className="text-sm font-medium text-rose-400">{joinError}</p>
+          {createError && (
+            <p className="text-sm font-medium text-rose-400">{createError}</p>
           )}
 
           {/* Generated Link Card */}
