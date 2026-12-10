@@ -1,6 +1,33 @@
 import type { RoomSummary } from '../types';
 
-export const SERVER_URL = import.meta.env.VITE_SERVER_URL ?? '';
+export const SERVER_URL =
+  import.meta.env.VITE_SERVER_URL || 'https://google-meet-smn9.onrender.com';
+
+async function parseJsonResponse<T>(res: Response, fallbackError: string): Promise<T> {
+  const text = await res.text();
+  let data: unknown = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      throw new Error(
+        res.ok
+          ? 'Unexpected non-JSON response from server.'
+          : `${fallbackError} (HTTP ${res.status})`
+      );
+    }
+  }
+
+  if (!res.ok) {
+    const errMsg =
+      data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
+        ? data.error
+        : `${fallbackError} (HTTP ${res.status})`;
+    throw new Error(errMsg);
+  }
+
+  return data as T;
+}
 
 export async function createMeeting(preferredMeetId?: string): Promise<{
   meetId: string;
@@ -12,19 +39,15 @@ export async function createMeeting(preferredMeetId?: string): Promise<{
     body: JSON.stringify(preferredMeetId ? { meetId: preferredMeetId } : {}),
   });
 
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data.error ?? 'Failed to create meeting.');
-  }
-  return data;
+  return parseJsonResponse<{ meetId: string; hostToken: string }>(
+    res,
+    'Failed to create meeting'
+  );
 }
 
 export async function fetchRoomSummary(meetId: string): Promise<RoomSummary> {
   const res = await fetch(`${SERVER_URL}/api/rooms/${encodeURIComponent(meetId)}`);
-  if (!res.ok) {
-    throw new Error('Unable to fetch meeting info.');
-  }
-  return res.json();
+  return parseJsonResponse<RoomSummary>(res, 'Unable to fetch meeting info');
 }
 
 export async function fetchIceServers(): Promise<RTCIceServer[]> {

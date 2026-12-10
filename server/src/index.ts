@@ -7,7 +7,43 @@ import { RoomManager, normalizeMeetId } from './roomManager.js';
 import type { MediaState } from './types.js';
 
 const PORT = Number(process.env.PORT ?? 4000);
-const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN ?? 'http://localhost:5173';
+const RAW_CLIENT_ORIGIN = process.env.CLIENT_ORIGIN?.trim() ?? '';
+const configuredOrigins = RAW_CLIENT_ORIGIN
+  ? RAW_CLIENT_ORIGIN.split(',').map((o) => o.trim()).filter(Boolean)
+  : [];
+
+const corsOrigin = (
+  origin: string | undefined,
+  callback: (err: Error | null, allow?: boolean) => void
+) => {
+  // Allow non-browser requests (curl, health checks) and wildcard '*'
+  if (!origin || RAW_CLIENT_ORIGIN === '*') {
+    callback(null, true);
+    return;
+  }
+
+  // If explicit CLIENT_ORIGIN is configured, check exact match (also allow localhost in dev)
+  if (configuredOrigins.length > 0) {
+    if (configuredOrigins.includes(origin)) {
+      callback(null, true);
+      return;
+    }
+    callback(new Error(`Origin ${origin} not allowed by CORS`));
+    return;
+  }
+
+  // Default when CLIENT_ORIGIN is unset: allow localhost and Vercel/Render deployments
+  if (
+    /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) ||
+    /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin) ||
+    /^https:\/\/[a-z0-9-]+\.onrender\.com$/i.test(origin)
+  ) {
+    callback(null, true);
+    return;
+  }
+
+  callback(new Error(`Origin ${origin} not allowed by CORS`));
+};
 
 function getIceServers(): RTCIceServer[] {
   const servers: RTCIceServer[] = [
@@ -29,7 +65,7 @@ function getIceServers(): RTCIceServer[] {
 const app = express();
 app.use(
   cors({
-    origin: CLIENT_ORIGIN.split(',').map((o) => o.trim()),
+    origin: corsOrigin,
     credentials: true,
   })
 );
@@ -67,7 +103,7 @@ app.get('/api/rooms/:meetId', (req, res) => {
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
-    origin: CLIENT_ORIGIN.split(',').map((o) => o.trim()),
+    origin: corsOrigin,
     credentials: true,
   },
 });
